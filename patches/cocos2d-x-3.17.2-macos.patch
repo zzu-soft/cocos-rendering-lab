@@ -1,0 +1,210 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f429b75..865a203 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -44,19 +44,16 @@ include(CocosBuildSet)
+ # build options
+ option(BUILD_TESTS "Build tests" ON)
+ 
+-# default tests include lua, js test project, so we set those option on to build libs
+-set(BUILD_LUA_LIBS ON)
+-set(BUILD_JS_LIBS ON)
++# [cocos-rendering-lab] 学习环境只构建 C++ 测试，关闭 lua/js 脚本引擎以缩短构建时间
++set(BUILD_LUA_LIBS OFF)
++set(BUILD_JS_LIBS OFF)
+ 
+ add_subdirectory(${COCOS2DX_ROOT_PATH}/cocos ${ENGINE_BINARY_PATH}/cocos/core)
+ 
+ # prevent tests project to build "cocos2d-x/cocos" again
+ set(BUILD_ENGINE_DONE ON)
+-# add engine all tests project
++# [cocos-rendering-lab] 只保留 cpp-tests（官方测试集）与 cpp-empty-test（空白画布）
+ if (BUILD_TESTS)
+   add_subdirectory(${COCOS2DX_ROOT_PATH}/tests/cpp-empty-test ${ENGINE_BINARY_PATH}/tests/cpp-empty-test)
+   add_subdirectory(${COCOS2DX_ROOT_PATH}/tests/cpp-tests ${ENGINE_BINARY_PATH}/tests/cpp-tests)
+-  add_subdirectory(${COCOS2DX_ROOT_PATH}/tests/js-tests/project ${ENGINE_BINARY_PATH}/tests/js-tests)
+-  add_subdirectory(${COCOS2DX_ROOT_PATH}/tests/lua-empty-test/project ${ENGINE_BINARY_PATH}/tests/lua-empty-test)
+-  add_subdirectory(${COCOS2DX_ROOT_PATH}/tests/lua-tests/project ${ENGINE_BINARY_PATH}/tests/lua-test)
+ endif()
+diff --git a/cocos/2d/CCFontAtlas.cpp b/cocos/2d/CCFontAtlas.cpp
+index 7253947..4f8d1f6 100644
+--- a/cocos/2d/CCFontAtlas.cpp
++++ b/cocos/2d/CCFontAtlas.cpp
+@@ -130,7 +130,7 @@ FontAtlas::~FontAtlas()
+ #if CC_TARGET_PLATFORM != CC_PLATFORM_WIN32 && CC_TARGET_PLATFORM != CC_PLATFORM_WINRT && CC_TARGET_PLATFORM != CC_PLATFORM_ANDROID
+     if (_iconv)
+     {
+-        iconv_close(_iconv);
++        iconv_close((iconv_t)_iconv);
+         _iconv = nullptr;
+     }
+ #endif
+@@ -240,7 +240,7 @@ void FontAtlas::conversionU32TOGB2312(const std::u32string& u32Text, std::unorde
+             size_t inLen = strLen * 2;
+             size_t outLen = gb2312StrSize;
+ 
+-            iconv(_iconv, (char**)&pin, &inLen, &pout, &outLen);
++            iconv((iconv_t)_iconv, (char**)&pin, &inLen, &pout, &outLen);
+         }
+ #endif
+     }
+diff --git a/cocos/audio/apple/AudioCache.h b/cocos/audio/apple/AudioCache.h
+index 6174dcb..52343f3 100644
+--- a/cocos/audio/apple/AudioCache.h
++++ b/cocos/audio/apple/AudioCache.h
+@@ -31,6 +31,7 @@
+ #import <OpenAL/al.h>
+ 
+ #include <string>
++#include <functional>
+ #include <mutex>
+ #include <vector>
+ 
+diff --git a/cocos/audio/mac/CDAudioManager.m b/cocos/audio/mac/CDAudioManager.m
+index ced152e..bd0b353 100644
+--- a/cocos/audio/mac/CDAudioManager.m
++++ b/cocos/audio/mac/CDAudioManager.m
+@@ -324,9 +324,8 @@ + (void) configure: (tAudioManagerMode) mode {
+ }    
+ 
+ -(BOOL) isOtherAudioPlaying {
++    // [cocos-rendering-lab] macOS 已移除 AudioSession API，视为没有其他音频在播放
+     UInt32 isPlaying = 0;
+-    UInt32 varSize = sizeof(isPlaying);
+-    AudioSessionGetProperty (kAudioSessionProperty_OtherAudioIsPlaying, &varSize, &isPlaying);
+     return (isPlaying != 0);
+ }
+ 
+@@ -480,14 +479,8 @@ -(BOOL) isDeviceMuted {
+     //Calling audio route stuff on the simulator causes problems
+     return NO;
+ #else    
+-    CFStringRef newAudioRoute;
+-    UInt32 propertySize = sizeof (CFStringRef);
+-    
+-    AudioSessionGetProperty (
+-                             kAudioSessionProperty_AudioRoute,
+-                             &propertySize,
+-                             &newAudioRoute
+-                             );
++    CFStringRef newAudioRoute = NULL;
++    // [cocos-rendering-lab] macOS 已移除 AudioSession API，保留 NULL 分支（下方会返回 YES）
+     
+     if (newAudioRoute == NULL) {
+         //Don't expect this to happen but playing safe otherwise a null in the CFStringCompare will cause a crash
+diff --git a/cocos/audio/mac/CDXMacOSXSupport.h b/cocos/audio/mac/CDXMacOSXSupport.h
+index eaa97f2..48912ba 100644
+--- a/cocos/audio/mac/CDXMacOSXSupport.h
++++ b/cocos/audio/mac/CDXMacOSXSupport.h
+@@ -40,10 +40,7 @@
+ #import <Foundation/Foundation.h>
+ #import <AppKit/NSSound.h>
+ 
+-enum AudioSessionProperties {
+-	kAudioSessionProperty_OtherAudioIsPlaying,
+-	kAudioSessionProperty_AudioRoute	
+-};
++// [cocos-rendering-lab] 现代 macOS SDK 已在 AudioToolbox 中定义这些枚举，此处不再重复声明
+ #ifdef __cplusplus
+ extern "C" {
+ #endif	
+diff --git a/tests/cpp-empty-test/CMakeLists.txt b/tests/cpp-empty-test/CMakeLists.txt
+index 73e203a..b641edd 100644
+--- a/tests/cpp-empty-test/CMakeLists.txt
++++ b/tests/cpp-empty-test/CMakeLists.txt
+@@ -132,6 +132,13 @@ if(APPLE)
+         set_target_properties(${APP_NAME} PROPERTIES
+                               MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/proj.mac/Info.plist"
+                               )
++        # [cocos-rendering-lab] macOS 运行时只能加载编译后的 nib，构建后自动编译 MainMenu.xib
++        add_custom_command(TARGET ${APP_NAME} POST_BUILD
++            COMMAND ibtool --compile
++                    "$<TARGET_BUNDLE_CONTENT_DIR:${APP_NAME}>/Resources/MainMenu.nib"
++                    "$<TARGET_BUNDLE_CONTENT_DIR:${APP_NAME}>/Resources/MainMenu.xib"
++            COMMENT "编译 MainMenu.xib -> MainMenu.nib"
++            VERBATIM)
+     elseif(IOS)
+         cocos_pak_xcode(${APP_NAME} INFO_PLIST "iOSBundleInfo.plist.in")
+         set_xcode_property(${APP_NAME} ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon-${APP_NAME}")
+diff --git a/tests/cpp-empty-test/proj.mac/Info.plist b/tests/cpp-empty-test/proj.mac/Info.plist
+index 608a82c..8cd5502 100644
+--- a/tests/cpp-empty-test/proj.mac/Info.plist
++++ b/tests/cpp-empty-test/proj.mac/Info.plist
+@@ -5,15 +5,15 @@
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>en</string>
+ 	<key>CFBundleExecutable</key>
+-	<string>${EXECUTABLE_NAME}</string>
++	<string>cpp-empty-test</string>
+ 	<key>CFBundleIconFile</key>
+ 	<string>Icon</string>
+ 	<key>CFBundleIdentifier</key>
+-	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
++	<string>org.cocos2d.cppemptytest</string>
+ 	<key>CFBundleInfoDictionaryVersion</key>
+ 	<string>6.0</string>
+ 	<key>CFBundleName</key>
+-	<string>${PRODUCT_NAME}</string>
++	<string>cpp-empty-test</string>
+ 	<key>CFBundlePackageType</key>
+ 	<string>APPL</string>
+ 	<key>CFBundleShortVersionString</key>
+@@ -23,7 +23,7 @@
+ 	<key>CFBundleVersion</key>
+ 	<string>1</string>
+ 	<key>LSMinimumSystemVersion</key>
+-	<string>${MACOSX_DEPLOYMENT_TARGET}</string>
++	<string>10.15</string>
+ 	<key>NSHumanReadableCopyright</key>
+ 	<string>Copyright © 2012. All rights reserved.</string>
+ 	<key>NSMainNibFile</key>
+diff --git a/tests/cpp-tests/CMakeLists.txt b/tests/cpp-tests/CMakeLists.txt
+index f1f5db6..9d2c9b9 100644
+--- a/tests/cpp-tests/CMakeLists.txt
++++ b/tests/cpp-tests/CMakeLists.txt
+@@ -470,6 +470,13 @@ if(APPLE)
+         set_target_properties(${APP_NAME} PROPERTIES
+                               MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/proj.mac/Info.plist"
+                               )
++        # [cocos-rendering-lab] macOS 运行时只能加载编译后的 nib，构建后自动编译 MainMenu.xib
++        add_custom_command(TARGET ${APP_NAME} POST_BUILD
++            COMMAND ibtool --compile
++                    "$<TARGET_BUNDLE_CONTENT_DIR:${APP_NAME}>/Resources/MainMenu.nib"
++                    "$<TARGET_BUNDLE_CONTENT_DIR:${APP_NAME}>/Resources/MainMenu.xib"
++            COMMENT "编译 MainMenu.xib -> MainMenu.nib"
++            VERBATIM)
+     elseif(IOS)
+         cocos_pak_xcode(${APP_NAME} INFO_PLIST "iOSBundleInfo.plist.in")
+         set_xcode_property(${APP_NAME} ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon-${APP_NAME}")
+diff --git a/tests/cpp-tests/proj.mac/Info.plist b/tests/cpp-tests/proj.mac/Info.plist
+index 52ff14e..e50f00f 100644
+--- a/tests/cpp-tests/proj.mac/Info.plist
++++ b/tests/cpp-tests/proj.mac/Info.plist
+@@ -7,15 +7,15 @@
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>en</string>
+ 	<key>CFBundleExecutable</key>
+-	<string>${EXECUTABLE_NAME}</string>
++	<string>cpp-tests</string>
+ 	<key>CFBundleIconFile</key>
+ 	<string>Icon</string>
+ 	<key>CFBundleIdentifier</key>
+-	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
++	<string>org.cocos2d.cpptests</string>
+ 	<key>CFBundleInfoDictionaryVersion</key>
+ 	<string>6.0</string>
+ 	<key>CFBundleName</key>
+-	<string>${PRODUCT_NAME}</string>
++	<string>cpp-tests</string>
+ 	<key>CFBundlePackageType</key>
+ 	<string>APPL</string>
+ 	<key>CFBundleShortVersionString</key>
+@@ -25,7 +25,7 @@
+ 	<key>CFBundleVersion</key>
+ 	<string>1</string>
+ 	<key>LSMinimumSystemVersion</key>
+-	<string>${MACOSX_DEPLOYMENT_TARGET}</string>
++	<string>10.15</string>
+ 	<key>NSAppTransportSecurity</key>
+ 	<dict>
+ 		<key>NSAllowsArbitraryLoads</key>
