@@ -63,18 +63,24 @@ git -C docs/LearnOpenGL-CN checkout --detach 331560886468e28f28326429334fc48470f
 
 ### 在 macOS 上运行 LearnOpenGL
 
-Apple Silicon Mac 在项目根目录执行以下命令。示例只需要 Xcode 的编译器和 SDK，以及 CMake 3.24 或更新版本。首次配置会下载 GLFW 3.4，GLAD 1 已随示例提供。
+Apple Silicon Mac 在项目根目录执行以下命令。示例只需要 Xcode 的编译器和 SDK，以及 CMake 3.24 或更新版本。首次配置会下载 GLFW 3.4 和 GLM 1.0.1，GLAD 1 已随示例提供。
 
 ```bash
 cmake -S examples/learnopengl -B examples/learnopengl/build -DCMAKE_OSX_ARCHITECTURES=arm64
 cmake --build examples/learnopengl/build
 ./examples/learnopengl/build/hello_window --check
 ./examples/learnopengl/build/hello_window
+./examples/learnopengl/build/hello_triangle --check
+./examples/learnopengl/build/hello_triangle
+./examples/learnopengl/build/lighting_colors --check
+./examples/learnopengl/build/lighting_colors
 ```
 
-`--check` 在当前图形会话中创建隐藏窗口，检查 OpenGL 版本、Core Profile、GLAD 加载和清屏。正常运行会打开深蓝绿色窗口，支持缩放，按 Esc 或点关闭按钮退出。
+- `hello_window` 打开深蓝绿色窗口。`--check` 在当前图形会话的隐藏窗口中检查 OpenGL 版本、Core Profile、GLAD 加载和清屏。[创建窗口](https://github.com/LearnOpenGL-CN/LearnOpenGL-CN/blob/331560886468e28f28326429334fc48470f9c27b/docs/01%20Getting%20started/02%20Creating%20a%20window.md) · [你好，窗口](https://github.com/LearnOpenGL-CN/LearnOpenGL-CN/blob/331560886468e28f28326429334fc48470f9c27b/docs/01%20Getting%20started/03%20Hello%20Window.md)
+- `hello_triangle` 在同样的背景上用 VAO、VBO 和 GLSL 着色器绘制橙色三角形。`--check` 在隐藏窗口中绘制一帧并读取三角形和背景的像素颜色。[你好，三角形](https://github.com/LearnOpenGL-CN/LearnOpenGL-CN/blob/331560886468e28f28326429334fc48470f9c27b/docs/01%20Getting%20started/04%20Hello%20Triangle.md)
+- `lighting_colors` 在深灰色背景上绘制珊瑚色立方体和右上方的小白色光源。物体的片段着色器将物体颜色与光源颜色逐分量相乘。`--check` 读取背景、白光下的珊瑚色立方体、绿光下的绿色立方体，以及两帧中的白色光源像素。[光照 · 颜色](https://github.com/LearnOpenGL-CN/LearnOpenGL-CN/blob/331560886468e28f28326429334fc48470f9c27b/docs/02%20Lighting/01%20Colors.md)
 
-示例对应教程中的两章。[创建窗口](https://github.com/LearnOpenGL-CN/LearnOpenGL-CN/blob/331560886468e28f28326429334fc48470f9c27b/docs/01%20Getting%20started/02%20Creating%20a%20window.md) · [你好，窗口](https://github.com/LearnOpenGL-CN/LearnOpenGL-CN/blob/331560886468e28f28326429334fc48470f9c27b/docs/01%20Getting%20started/03%20Hello%20Window.md)
+各示例窗口都支持缩放，按 Esc 或点关闭按钮退出。
 
 ---
 
@@ -89,7 +95,7 @@ cocos-rendering-lab/
 ├── engine/
 │   └── cocos2d-x/         # 单独检出的引擎、依赖及本地构建产物
 ├── examples/
-│   └── learnopengl/       # 独立的 GLFW + GLAD 窗口示例
+│   └── learnopengl/       # 独立的 GLFW + GLAD 入门和光照示例
 ├── patches/
 │   └── cocos2d-x-3.17.2-macos.patch
 └── scripts/

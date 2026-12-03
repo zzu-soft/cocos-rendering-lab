@@ -1,0 +1,183 @@
+#include "shader_program.h"
+
+#include <GLFW/glfw3.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace {
+
+constexpr GLfloat vertices[] = {
+    -0.5f, -0.5f, 0.0f,
+     0.5f, -0.5f, 0.0f,
+     0.0f,  0.5f, 0.0f,
+};
+
+constexpr char vertexShaderSource[] = R"(#version 330 core
+layout (location = 0) in vec3 aPos;
+
+void main()
+{
+    gl_Position = vec4(aPos, 1.0);
+}
+)";
+
+constexpr char fragmentShaderSource[] = R"(#version 330 core
+out vec4 FragColor;
+
+void main()
+{
+    FragColor = vec4(1.0, 0.5, 0.2, 1.0);
+}
+)";
+
+void reportGlfwError(int code, const char* description)
+{
+    std::fprintf(stderr, "GLFW error %d: %s\n", code, description);
+}
+
+void framebufferSizeChanged(GLFWwindow*, int width, int height)
+{
+    glViewport(0, 0, width, height);
+}
+
+GLuint createProgram()
+{
+    const GLuint vertexShader = learnopengl::compileShader(GL_VERTEX_SHADER, vertexShaderSource, "Vertex");
+    if (!vertexShader) {
+        return 0;
+    }
+    const GLuint fragmentShader = learnopengl::compileShader(GL_FRAGMENT_SHADER, fragmentShaderSource, "Fragment");
+    if (!fragmentShader) {
+        glDeleteShader(vertexShader);
+        return 0;
+    }
+
+    const GLuint program = learnopengl::linkProgram(vertexShader, fragmentShader);
+    glDeleteShader(vertexShader);
+    glDeleteShader(fragmentShader);
+    return program;
+}
+
+void drawFrame(GLuint program, GLuint vao)
+{
+    glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glUseProgram(program);
+    glBindVertexArray(vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+bool pixelMatches(int x, int y, int red, int green, int blue)
+{
+    GLubyte pixel[4] = {};
+    glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+    return std::abs(pixel[0] - red) <= 2 &&
+           std::abs(pixel[1] - green) <= 2 &&
+           std::abs(pixel[2] - blue) <= 2;
+}
+
+int checkFrame(int width, int height)
+{
+    const bool triangleMatches = pixelMatches(width / 2, height / 2, 255, 128, 51);
+    const bool backgroundMatches = pixelMatches(width / 8, height / 8, 51, 77, 77);
+    const GLenum error = glGetError();
+    if (!triangleMatches || !backgroundMatches || error != GL_NO_ERROR) {
+        std::fprintf(stderr, "Triangle frame check failed (triangle: %s, background: %s, GL error 0x%04x).\n",
+                     triangleMatches ? "OK" : "mismatch", backgroundMatches ? "OK" : "mismatch", error);
+        return EXIT_FAILURE;
+    }
+    std::puts("Triangle and background pixel checks passed.");
+    return EXIT_SUCCESS;
+}
+
+int runTriangle(GLFWwindow* window, bool checkOnly)
+{
+    glfwMakeContextCurrent(window);
+    if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress)) ||
+        !GLAD_GL_VERSION_3_3) {
+        std::fputs("GLAD could not load OpenGL 3.3.\n", stderr);
+        return EXIT_FAILURE;
+    }
+
+    const GLuint program = createProgram();
+    if (!program) {
+        return EXIT_FAILURE;
+    }
+
+    GLuint vao = 0;
+    GLuint vbo = 0;
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat), nullptr);
+    glEnableVertexAttribArray(0);
+
+    int width = 0;
+    int height = 0;
+    glfwGetFramebufferSize(window, &width, &height);
+    framebufferSizeChanged(window, width, height);
+
+    int status = EXIT_SUCCESS;
+    if (checkOnly) {
+        drawFrame(program, vao);
+        status = checkFrame(width, height);
+    } else {
+        glfwSetFramebufferSizeCallback(window, framebufferSizeChanged);
+        glfwSwapInterval(1);
+        while (!glfwWindowShouldClose(window)) {
+            if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
+            }
+            drawFrame(program, vao);
+            glfwSwapBuffers(window);
+            glfwPollEvents();
+        }
+    }
+
+    glDeleteVertexArrays(1, &vao);
+    glDeleteBuffers(1, &vbo);
+    glDeleteProgram(program);
+    return status;
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    const bool checkOnly = argc == 2 && std::strcmp(argv[1], "--check") == 0;
+    if (argc != 1 && !checkOnly) {
+        std::fprintf(stderr, "Usage: %s [--check]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    glfwSetErrorCallback(reportGlfwError);
+    if (!glfwInit()) {
+        return EXIT_FAILURE;
+    }
+
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#ifdef __APPLE__
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+#endif
+    if (checkOnly) {
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    }
+
+    GLFWwindow* window = glfwCreateWindow(800, 600, "LearnOpenGL - Hello Triangle", nullptr, nullptr);
+    if (!window) {
+        glfwTerminate();
+        return EXIT_FAILURE;
+    }
+
+    const int status = runTriangle(window, checkOnly);
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    return status;
+}
