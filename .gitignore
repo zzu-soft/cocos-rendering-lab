@@ -2,4 +2,5 @@
 ._*
 /.github/modernize/
 /engine/cocos2d-x/
+/engine/.downloads/
 /examples/learnopengl/build/

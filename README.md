@@ -102,6 +102,8 @@ cocos-rendering-lab/
 
 ## 学习路径：文档 ↔ 测试场景对照
 
+Windows 可从 [Cocos 渲染学习笔记](docs/learning/cocos-rendering.md) 启动 Sprite 合批实验、官方 `cpp-tests` 和独立 OpenGL 示例。
+
 LearnOpenGL 讲的是**通用图形管线**，cpp-tests 是**引擎怎么封装它**。
 按这个顺序对照着看，术语会一个个落地：
 
