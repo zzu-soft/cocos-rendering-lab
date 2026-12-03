@@ -1,6 +1,5 @@
 .DS_Store
 ._*
 /.github/modernize/
-/docs/LearnOpenGL-CN/
 /engine/cocos2d-x/
 /examples/learnopengl/build/

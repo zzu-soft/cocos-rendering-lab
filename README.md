@@ -51,15 +51,9 @@ test "$(git -C engine/cocos2d-x rev-parse HEAD)" = 1528ea01d2749b4ef65e97f79cffa
 ./scripts/xcode-project.sh    # 生成 Debug 工程并打开
 ```
 
-### 获取 LearnOpenGL 中文文档
+### 阅读 LearnOpenGL 中文文档
 
-教程也可直接在线阅读。需要离线阅读时，在项目根目录检出对应版本。
-
-```bash
-git clone --filter=blob:none --no-checkout --single-branch --branch new-theme \
-  https://github.com/LearnOpenGL-CN/LearnOpenGL-CN.git docs/LearnOpenGL-CN
-git -C docs/LearnOpenGL-CN checkout --detach 331560886468e28f28326429334fc48470f9c27b
-```
+教程随项目一同检出，可从 [中文版说明](docs/LearnOpenGL-CN/README.md) 开始阅读。项目中的文档以 [LearnOpenGL-CN 上游提交 `3315608`](https://github.com/LearnOpenGL-CN/LearnOpenGL-CN/commit/331560886468e28f28326429334fc48470f9c27b) 为基础。
 
 ### 在 macOS 上运行 LearnOpenGL
 
@@ -91,7 +85,7 @@ cocos-rendering-lab/
 ├── README.md              # 本文件
 ├── PATCHES.md             # 为适配现代 macOS 做的 7 处改动及原因（重要，本身就是学习材料）
 ├── docs/
-│   └── LearnOpenGL-CN/    # 单独检出的 LearnOpenGL 中文版（可选）
+│   └── LearnOpenGL-CN/    # 随项目检出的 LearnOpenGL 中文版
 ├── engine/
 │   └── cocos2d-x/         # 单独检出的引擎、依赖及本地构建产物
 ├── examples/
