@@ -6,7 +6,18 @@
 
 **下一步**　[深度测试与绘制顺序](#03-深度测试与绘制顺序)。在红近、蓝远的场景里按 **空格**交换提交顺序，然后按 **D** 开启深度测试，再交换一次。两次都看重叠区是谁的颜色。
 
-在仓库根目录运行 `.\scripts\rendering-lab.ps1 depth` 可重新打开实验。
+macOS 和 Windows 都在仓库根目录运行同一条命令。合批、混合和深度实验共用 `cocos-batching`，首次启动会编译 Cocos 依赖。之后增量构建，只打开深度实验。 [工具链安装](../../README.md#快速开始)
+
+```console
+cmake -P scripts/rendering-lab.cmake -- depth
+```
+
+两个重叠方块实验分别从各自的配置启动。空格交换节点的 `localZOrder`，也就是本例的提交顺序。方块的颜色和空间坐标 `positionZ` 固定。
+
+| 入口 | Sprite 不透明度 | 空间 Z | 初始状态与开关 |
+| --- | --- | --- | --- |
+| `blending` | 两个都是 128 / 255 | 两个都是 0 | 初始非预乘，**P** 切换预乘与非预乘，深度测试关闭 |
+| `depth` | 两个都是 255 / 255 | 红色 +100，蓝色 −100 | 深度初始关闭，**D** 同时切换深度测试和深度写入 |
 
 ## 01 Sprite 合批与绘制顺序
 
@@ -16,8 +27,8 @@
 
 要复跑耗时对照，在仓库根目录运行以下命令。程序自动切换两种顺序、采样并打印结果，约 10 秒。
 
-```powershell
-.\scripts\rendering-lab.ps1 batching-measure
+```console
+cmake -P scripts/rendering-lab.cmake -- batching-measure
 ```
 
 下表由助手在本机测得。1,024 个 Sprite 的位置、颜色和三角形数量固定，只改绘制顺序。
@@ -34,7 +45,7 @@
 
 助手于 2026-12-04 在 Windows 11、Win32 Release、Cocos2d-x 3.17.2 下运行。设备为 i7-13700K 和 RTX 4070 Ti，实验视图为 720 × 400，Sprite 互不重叠。程序按「分组 → 交替 → 分组 → 交替」采样，每轮预热 30 帧，采 120 帧，每种顺序共 240 帧。批次由 Renderer 统计，CPU 耗时由 `steady_clock` 在 `EVENT_BEFORE_DRAW` 与 `EVENT_AFTER_DRAW` 之间测得，P95 从排序后的样本取第 228 个值。
 
-上表是第二次运行。第一次运行同样是 2 批与 1,024 批，分组的中位数和 P95 分别是 0.442 ms 与 0.629 ms，交替绘制分别是 0.634 ms 与 0.766 ms。两次耗时都下降了，幅度随运行变化。GPU 耗时和从一帧到下一帧的总用时需要另测。[实验源码](../../examples/cocos-batching/main.cpp)
+上表是第二次运行。第一次运行同样是 2 批与 1,024 批，分组的中位数和 P95 分别是 0.442 ms 与 0.629 ms，交替绘制分别是 0.634 ms 与 0.766 ms。两次耗时都下降了，幅度随运行变化。GPU 耗时和从一帧到下一帧的总用时需要另测。[实验源码](../../examples/cocos-batching/BatchingLab.cpp)
 
 </details>
 
@@ -59,7 +70,7 @@ Cocos2d-x 3.17.2 按既定绘制顺序处理这段三角形命令。相邻命令
 <details>
 <summary>查看四个 Sprite 的复现步骤与源码</summary>
 
-在仓库根目录运行 `.\scripts\rendering-lab.ps1 batching`，按两次空格，在窗口标题看到 `2 → 4 → 2`，按 Esc 退出。程序只交换中间两个 Sprite 的绘制顺序。四个色块互不重叠，位置和颜色保持一致。助手在 Windows 11、Win32 Release 上跑通了自检，自检通过 Windows 键盘消息、GLFW 和 Cocos 事件触发同样的切换。[实验源码](../../examples/cocos-batching/main.cpp)
+在仓库根目录运行 `cmake -P scripts/rendering-lab.cmake -- batching`，按两次空格，在窗口标题看到 `2 → 4 → 2`，按 Esc 退出。程序只交换中间两个 Sprite 的绘制顺序。四个色块互不重叠，位置和颜色保持一致。助手在 Windows 11、Win32 Release 上跑通了自检，自检通过 Windows 键盘消息、GLFW 和 Cocos 事件触发同样的切换。[实验源码](../../examples/cocos-batching/BatchingLab.cpp)
 
 `Sprite::draw()` 把三角形命令交给 Renderer。材质 ID 包含纹理 ID、混合因子和 `GLProgramState`。Renderer 顺序扫描命令，为每批发出一次 `glDrawElements()`。这就是这里统计的 Draw Call。[Sprite::draw](https://github.com/cocos2d/cocos2d-x/blob/1528ea01d2749b4ef65e97f79cffa6135fe13c4d/cocos/2d/CCSprite.cpp#L1052) · [材质 ID](https://github.com/cocos2d/cocos2d-x/blob/1528ea01d2749b4ef65e97f79cffa6135fe13c4d/cocos/renderer/CCTrianglesCommand.cpp#L88) · [合批与绘制](https://github.com/cocos2d/cocos2d-x/blob/1528ea01d2749b4ef65e97f79cffa6135fe13c4d/cocos/renderer/CCRenderer.cpp#L731)
 
@@ -90,12 +101,12 @@ Cocos2d-x 3.17.2 按既定绘制顺序处理这段三角形命令。相邻命令
 | 先红后蓝 | 红 25%，蓝 50%，背景 25% | 偏蓝的紫色 |
 | 先蓝后红 | 红 50%，蓝 25%，背景 25% | 偏红的粉紫 |
 
-**自检证据**　助手通过 `--check-blend` 切换顺序并读取重叠区中心像素，两种顺序均为 1 批。一个 Draw Call 可以画多个 Sprite，也可以保留它们在这一批里的先后顺序。[实验源码](../../examples/cocos-batching/main.cpp)
+**自检证据**　助手通过 `--check-blend` 切换顺序并读取重叠区中心像素，两种顺序均为 1 批。一个 Draw Call 可以画多个 Sprite，也可以保留它们在这一批里的先后顺序。[实验源码](../../examples/cocos-batching/BlendingLab.cpp)
 
 <details>
 <summary>复现红蓝方块的顺序切换</summary>
 
-在仓库根目录运行 `.\scripts\rendering-lab.ps1 blending`，按空格交换顺序，观察重叠区和标题里的 `Batches`，按 Esc 退出。
+在仓库根目录运行 `cmake -P scripts/rendering-lab.cmake -- blending`。实验从非预乘 Alpha、深度关闭开始。按空格交换顺序，观察重叠区和标题里的 `Batches`。按 P 切换 Alpha 模式，按 Esc 退出。
 
 </details>
 
@@ -113,11 +124,11 @@ Cocos2d-x 3.17.2 按既定绘制顺序处理这段三角形命令。相邻命令
 助手用 `check` 验证了两种绘制顺序。每种顺序中，预乘与非预乘的中心像素 RGB 各通道差值均在一个 8 位色阶内，批次均为 1。
 
 - 非预乘用 `GL_SRC_ALPHA` 作源因子，混合时计算 `源 RGB × α`。
-- 预乘的源 RGB 在混合前已乘过 `α`，所以源因子用 `GL_ONE`。两种写法的目标因子都是 `GL_ONE_MINUS_SRC_ALPHA`，因此对 RGB 的加权结果相同。[Cocos 的混合因子](https://github.com/cocos2d/cocos2d-x/blob/1528ea01d2749b4ef65e97f79cffa6135fe13c4d/cocos/base/ccTypes.cpp#L318) · [实验源码](../../examples/cocos-batching/main.cpp)
+- 预乘的源 RGB 在混合前已乘过 `α`，所以源因子用 `GL_ONE`。两种写法的目标因子都是 `GL_ONE_MINUS_SRC_ALPHA`，因此对 RGB 的加权结果相同。[Cocos 的混合因子](https://github.com/cocos2d/cocos2d-x/blob/1528ea01d2749b4ef65e97f79cffa6135fe13c4d/cocos/base/ccTypes.cpp#L318) · [实验源码](../../examples/cocos-batching/BlendingLab.cpp)
 
 </details>
 
-**谁来设置混合因子**　普通 `Sprite` 设置新纹理时，`updateBlendFunc()` 会读取纹理的 `hasPremultipliedAlpha()`，自动配对混合因子和顶点颜色的透明度处理。本实验按 **P** 复用同一张纹理，所以实验函数显式调用 `setOpacityModifyRGB()` 和 `setBlendFunc()`，同步切换两边。直接调用 `setBlendFunc(BlendFunc::ALPHA_PREMULTIPLIED)` 时，源与目标因子已经包含在这个常量里。[Sprite 的默认配对](https://github.com/cocos2d/cocos2d-x/blob/1528ea01d2749b4ef65e97f79cffa6135fe13c4d/cocos/2d/CCSprite.cpp#L1697) · [实验切换函数](../../examples/cocos-batching/main.cpp#L159)
+**谁来设置混合因子**　普通 `Sprite` 设置新纹理时，`updateBlendFunc()` 会读取纹理的 `hasPremultipliedAlpha()`，自动配对混合因子和顶点颜色的透明度处理。本实验按 **P** 复用同一张纹理，所以实验函数显式调用 `setOpacityModifyRGB()` 和 `setBlendFunc()`，同步切换两边。直接调用 `setBlendFunc(BlendFunc::ALPHA_PREMULTIPLIED)` 时，源与目标因子已经包含在这个常量里。[Sprite 的默认配对](https://github.com/cocos2d/cocos2d-x/blob/1528ea01d2749b4ef65e97f79cffa6135fe13c4d/cocos/2d/CCSprite.cpp#L1697) · [实验切换函数](../../examples/cocos-batching/BlendingLab.cpp)
 
 ### 预乘数据配错混合因子
 
@@ -127,7 +138,7 @@ Cocos2d-x 3.17.2 按既定绘制顺序处理这段三角形命令。相邻命令
 
 ## 03 深度测试与绘制顺序
 
-这次用两个不透明 Sprite。红色方块靠近相机，蓝色方块在后面，重叠位置和空间远近固定。标题里的 `red then blue` / `blue then red` 表示先后提交的顺序。
+运行 `cmake -P scripts/rendering-lab.cmake -- depth`。实验用两个不透明 Sprite，深度测试和深度写入初始均关闭。红色方块靠近相机，蓝色方块在后面，重叠位置和空间远近固定。标题里的 `red then blue` / `blue then red` 表示先后提交的顺序。
 
 | 操作 | 改变的量 |
 | --- | --- |
@@ -135,28 +146,28 @@ Cocos2d-x 3.17.2 按既定绘制顺序处理这段三角形命令。相邻命令
 | D | 切换 Cocos 2D 的深度开关，本例同时切换深度测试和深度写入 |
 | Esc | 退出 |
 
-**完成标准**　说出深度关闭、开启时，交换提交顺序后重叠区分别有什么变化。实验入口已构建，助手用中心像素自检验证了四种组合。[实验源码](../../examples/cocos-batching/main.cpp) · [深度测试原理](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/01 Depth testing.md>)
+**完成标准**　说出深度关闭、开启时，交换提交顺序后重叠区分别有什么变化。实验入口已构建，助手用中心像素自检验证了四种组合。[实验源码](../../examples/cocos-batching/DepthLab.cpp) · [深度测试原理](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/01 Depth testing.md>)
 
 ## 学习范围与其他入口
 
 已有四年 Cocos 使用经验，已初读 LearnOpenGL 前四大章，能读懂示例中的 API 调用。阶段目标是能从现象提出具体的渲染机制，找到引擎实现，再用一组对照判断优化收益。实验和源码以 Cocos2d-x 3.17.2 为准。[教程目录](../LearnOpenGL-CN/mkdocs.yml)
 
 <details>
-<summary>查看 Windows 环境与其他运行命令</summary>
+<summary>查看构建、自检和其他实验命令</summary>
 
-Windows 使用 Visual Studio 2022 C++ 工具链、Windows SDK 和 CMake 3.24 或更新版本。Cocos 使用 Win32，独立 OpenGL 示例使用 x64。新检出可以运行 `setup` 准备全部程序，合批入口也会自动构建缺少或源码已更新的程序。修改代码时先退出运行中的实验窗口。
+新检出可以运行 `setup` 准备全部程序。单个实验在启动前会增量构建对应程序。重新运行构建命令前，先关闭正在运行的实验窗口。
 
-```powershell
-.\scripts\rendering-lab.ps1 setup
-.\scripts\rendering-lab.ps1 build
-.\scripts\rendering-lab.ps1 cpp-tests
-.\scripts\rendering-lab.ps1 hello_window
-.\scripts\rendering-lab.ps1 hello_triangle
-.\scripts\rendering-lab.ps1 lighting_colors
-.\scripts\rendering-lab.ps1 check
+```console
+cmake -P scripts/rendering-lab.cmake -- setup
+cmake -P scripts/rendering-lab.cmake -- build
+cmake -P scripts/rendering-lab.cmake -- cpp-tests
+cmake -P scripts/rendering-lab.cmake -- hello_window
+cmake -P scripts/rendering-lab.cmake -- hello_triangle
+cmake -P scripts/rendering-lab.cmake -- lighting_colors
+cmake -P scripts/rendering-lab.cmake -- check
 ```
 
-`check` 在图形会话里运行三个 OpenGL 示例，以及合批、透明混合和深度测试的自检。[Windows 入口](../../scripts/rendering-lab.ps1)
+`check` 在图形会话里运行三个 OpenGL 示例，以及合批、透明混合和深度测试的自检。[统一入口](../../scripts/rendering-lab.cmake)
 
 </details>
 
