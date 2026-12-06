@@ -32,8 +32,13 @@ add_executable(cocos-batching
     LabApplication.cpp
     BatchingLab.cpp
     BlendingLab.cpp
+    SpriteLightLab.cpp
+    ModelAttachmentLab.cpp
+    TransparentLightLab.cpp
     DepthLab.cpp)
 target_link_libraries(cocos-batching PRIVATE cocos2d)
+target_compile_definitions(cocos-batching PRIVATE
+    LAB_MODEL_RESOURCES="${COCOS2DX_ROOT_PATH}/tests/cpp-tests/Resources")
 set_target_properties(cocos-batching PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/cocos-batching")
 cocos_copy_target_dll(cocos-batching)

@@ -16,10 +16,11 @@ constexpr GLfloat vertices[] = {
 
 constexpr char vertexShaderSource[] = R"(#version 330 core
 layout (location = 0) in vec3 aPos;
+uniform float scaleX;
 
 void main()
 {
-    gl_Position = vec4(aPos, 1.0);
+    gl_Position = vec4(aPos.x * scaleX, aPos.yz, 1.0);
 }
 )";
 
@@ -60,12 +61,44 @@ GLuint createProgram()
     return program;
 }
 
-void drawFrame(GLuint program, GLuint vao)
+struct TriangleState {
+    bool mirrored = false;
+    bool cullBackFaces = false;
+};
+
+void updateTitle(GLFWwindow* window, const TriangleState& state)
+{
+    char title[128];
+    std::snprintf(title, sizeof(title), "Hello Triangle | M: mirror %s | C: back-face culling %s",
+                  state.mirrored ? "ON" : "OFF", state.cullBackFaces ? "ON" : "OFF");
+    glfwSetWindowTitle(window, title);
+}
+
+void keyPressed(GLFWwindow* window, int key, int, int action, int)
+{
+    if (action != GLFW_PRESS) return;
+    auto& state = *static_cast<TriangleState*>(glfwGetWindowUserPointer(window));
+    switch (key) {
+    case GLFW_KEY_M: state.mirrored = !state.mirrored; break;
+    case GLFW_KEY_C: state.cullBackFaces = !state.cullBackFaces; break;
+    case GLFW_KEY_ESCAPE: glfwSetWindowShouldClose(window, GLFW_TRUE); return;
+    default: return;
+    }
+    updateTitle(window, state);
+}
+
+void drawFrame(GLuint program, GLuint vao, GLint scaleLocation, const TriangleState& state)
 {
     glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
     glUseProgram(program);
+    glUniform1f(scaleLocation, state.mirrored ? -1.0f : 1.0f);
+    if (state.cullBackFaces) {
+        glEnable(GL_CULL_FACE);
+    } else {
+        glDisable(GL_CULL_FACE);
+    }
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
@@ -79,17 +112,18 @@ bool pixelMatches(int x, int y, int red, int green, int blue)
            std::abs(pixel[2] - blue) <= 2;
 }
 
-int checkFrame(int width, int height)
+int checkFrame(int width, int height, const TriangleState& state)
 {
-    const bool triangleMatches = pixelMatches(width / 2, height / 2, 255, 128, 51);
+    const bool culled = state.mirrored && state.cullBackFaces;
+    const bool centerMatches = culled ? pixelMatches(width / 2, height / 2, 51, 77, 77)
+                                     : pixelMatches(width / 2, height / 2, 255, 128, 51);
     const bool backgroundMatches = pixelMatches(width / 8, height / 8, 51, 77, 77);
     const GLenum error = glGetError();
-    if (!triangleMatches || !backgroundMatches || error != GL_NO_ERROR) {
-        std::fprintf(stderr, "Triangle frame check failed (triangle: %s, background: %s, GL error 0x%04x).\n",
-                     triangleMatches ? "OK" : "mismatch", backgroundMatches ? "OK" : "mismatch", error);
+    if (!centerMatches || !backgroundMatches || error != GL_NO_ERROR) {
+        std::fprintf(stderr, "Triangle check failed (mirror=%d, cull=%d, center=%d, background=%d, GL error 0x%04x).\n",
+                     state.mirrored, state.cullBackFaces, centerMatches, backgroundMatches, error);
         return EXIT_FAILURE;
     }
-    std::puts("Triangle and background pixel checks passed.");
     return EXIT_SUCCESS;
 }
 
@@ -123,17 +157,29 @@ int runTriangle(GLFWwindow* window, bool checkOnly)
     framebufferSizeChanged(window, width, height);
 
     int status = EXIT_SUCCESS;
+    TriangleState state;
+    glFrontFace(GL_CCW);
+    glCullFace(GL_BACK);
+    const GLint scaleLocation = glGetUniformLocation(program, "scaleX");
     if (checkOnly) {
-        drawFrame(program, vao);
-        status = checkFrame(width, height);
+        for (int mode = 0; mode < 4; ++mode) {
+            state.mirrored = (mode & 1) != 0;
+            state.cullBackFaces = (mode & 2) != 0;
+            drawFrame(program, vao, scaleLocation, state);
+            status = checkFrame(width, height, state);
+            if (status != EXIT_SUCCESS) break;
+        }
+        if (status == EXIT_SUCCESS) {
+            std::puts("Triangle and background pixel checks passed for all four mirror/culling combinations.");
+        }
     } else {
+        updateTitle(window, state);
+        glfwSetWindowUserPointer(window, &state);
+        glfwSetKeyCallback(window, keyPressed);
         glfwSetFramebufferSizeCallback(window, framebufferSizeChanged);
         glfwSwapInterval(1);
         while (!glfwWindowShouldClose(window)) {
-            if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-                glfwSetWindowShouldClose(window, GLFW_TRUE);
-            }
-            drawFrame(program, vao);
+            drawFrame(program, vao, scaleLocation, state);
             glfwSwapBuffers(window);
             glfwPollEvents();
         }

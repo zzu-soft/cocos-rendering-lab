@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 namespace {
 
@@ -28,17 +29,32 @@ constexpr GLsizei vertexCount = sizeof(vertices) / sizeof(vertices[0]) / 3;
 
 const glm::vec3 objectColor(1.0f, 0.5f, 0.31f);
 const glm::vec3 whiteLight(1.0f);
+const glm::vec3 greenLight(0.0f, 1.0f, 0.0f);
 const glm::vec3 lightPosition(1.2f, 1.0f, 2.0f);
+const glm::vec3 diffuseRight(1.5f, 1.2f, 1.5f);
+const glm::vec3 diffuseLeft(-1.5f, 1.2f, 1.5f);
+const glm::vec3 highlightLight(0.8f, 0.0f, 2.5f);
+
+// Six consecutive vertices per face, in the order used by vertices above.
+constexpr GLfloat faceNormals[][3] = {
+    {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}
+};
 
 constexpr char vertexShaderSource[] = R"(#version 330 core
 layout (location = 0) in vec3 aPos;
+layout (location = 1) in vec3 aNormal;
+out vec3 worldPos;
+out vec3 worldNormal;
 uniform mat4 model;
 uniform mat4 view;
 uniform mat4 projection;
 
 void main()
 {
-    gl_Position = projection * view * model * vec4(aPos, 1.0);
+    vec4 position = model * vec4(aPos, 1.0);
+    worldPos = position.xyz;
+    worldNormal = transpose(inverse(mat3(model))) * aNormal;
+    gl_Position = projection * view * position;
 }
 )";
 
@@ -46,10 +62,28 @@ constexpr char objectFragmentSource[] = R"(#version 330 core
 out vec4 FragColor;
 uniform vec3 objectColor;
 uniform vec3 lightColor;
+uniform vec3 lightPos;
+uniform bool useDiffuse;
+uniform bool useSpecular;
+uniform vec3 cameraPos;
+in vec3 worldPos;
+in vec3 worldNormal;
 
 void main()
 {
-    FragColor = vec4(lightColor * objectColor, 1.0);
+    float strength = 1.0;
+    float highlight = 0.0;
+    if (useDiffuse) {
+        vec3 N = normalize(worldNormal);
+        vec3 L = normalize(lightPos - worldPos);
+        strength = max(dot(N, L), 0.0);
+        if (useSpecular && strength > 0.0) {
+            vec3 R = reflect(-L, N);
+            vec3 V = normalize(cameraPos - worldPos);
+            highlight = 0.65 * pow(max(dot(R, V), 0.0), 64.0);
+        }
+    }
+    FragColor = vec4(lightColor * (objectColor * strength + vec3(highlight)), 1.0);
 }
 )";
 
@@ -94,11 +128,36 @@ void drawCube(const Cube& cube, const glm::mat4& view, const glm::mat4& projecti
     glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 }
 
-void drawFrame(int width, int height, const Cube& object, const Cube& lamp, const glm::vec3& lightColor)
+enum class LightingMode { ColorOnly, Right, Left, Camera1, Camera2 };
+
+void selectLight(GLFWwindow* window, int key, int, int action, int)
 {
-    static const glm::mat4 view = glm::lookAt(glm::vec3(1.0f, 1.7f, 4.8f),
-                                              glm::vec3(0.1f, 0.0f, 0.0f),
-                                              glm::vec3(0.0f, 1.0f, 0.0f));
+    if (action != GLFW_PRESS) return;
+    auto& mode = *static_cast<LightingMode*>(glfwGetWindowUserPointer(window));
+    switch (key) {
+    case GLFW_KEY_RIGHT: mode = LightingMode::Right; break;
+    case GLFW_KEY_LEFT: mode = LightingMode::Left; break;
+    case GLFW_KEY_0: mode = LightingMode::ColorOnly; break;
+    case GLFW_KEY_1: mode = LightingMode::Camera1; break;
+    case GLFW_KEY_2: mode = LightingMode::Camera2; break;
+    }
+}
+
+void drawFrame(int width, int height, const Cube& object, Cube lamp, const glm::vec3& lightColor,
+               LightingMode mode = LightingMode::ColorOnly, bool addHighlight = false)
+{
+    const bool diffuse = mode != LightingMode::ColorOnly;
+    glm::vec3 eye = diffuse ? glm::vec3(2.6f, 1.7f, 4.2f) : glm::vec3(1.0f, 1.7f, 4.8f);
+    glm::vec3 position = diffuse ? diffuseRight : lightPosition;
+    if (mode == LightingMode::Left) position = diffuseLeft;
+    glm::vec3 target(0.1f, 0.0f, 0.0f);
+    const bool cameraExperiment = mode == LightingMode::Camera1 || mode == LightingMode::Camera2;
+    if (cameraExperiment) {
+        target = glm::vec3(0.0f, 0.0f, 0.5f); // Keep the front face's center at the screen center.
+        eye = mode == LightingMode::Camera1 ? glm::vec3(-1.6f, 0.0f, 4.5f) : glm::vec3(1.6f, 1.2f, 4.5f);
+        position = highlightLight;
+    }
+    const glm::mat4 view = glm::lookAt(eye, target, glm::vec3(0.0f, 1.0f, 0.0f));
     const float aspect = static_cast<float>(width) / height;
     const glm::mat4 projection = glm::perspective(glm::radians(45.0f), aspect, 0.1f, 100.0f);
 
@@ -109,9 +168,14 @@ void drawFrame(int width, int height, const Cube& object, const Cube& lamp, cons
     glUseProgram(object.program);
     glUniform3fv(glGetUniformLocation(object.program, "objectColor"), 1, glm::value_ptr(objectColor));
     glUniform3fv(glGetUniformLocation(object.program, "lightColor"), 1, glm::value_ptr(lightColor));
+    glUniform3fv(glGetUniformLocation(object.program, "cameraPos"), 1, glm::value_ptr(eye));
+    glUniform1i(glGetUniformLocation(object.program, "useSpecular"), cameraExperiment && addHighlight);
+    glUniform3fv(glGetUniformLocation(object.program, "lightPos"), 1, glm::value_ptr(position));
+    glUniform1i(glGetUniformLocation(object.program, "useDiffuse"), diffuse);
     drawCube(object, view, projection);
 
     glUseProgram(lamp.program);
+    lamp.model = glm::scale(glm::translate(glm::mat4(1.0f), position), glm::vec3(0.2f));
     drawCube(lamp, view, projection);
 }
 
@@ -147,18 +211,39 @@ int checkColors(GLFWwindow* window, const Cube& object, const Cube& lamp)
     const bool white = checkPixel("Lamp cube", lampX, lampY, 255, 255, 255);
     const bool background = checkPixel("Background", width / 8, height / 8, 26, 26, 26);
 
-    drawFrame(width, height, object, lamp, glm::vec3(0.0f, 1.0f, 0.0f));
+    drawFrame(width, height, object, lamp, greenLight);
     const bool green = checkPixel("Cube under green light", width / 2, height / 2, 0, 128, 0);
     const bool whiteUnderGreen = checkPixel("Lamp cube under green light", lampX, lampY, 255, 255, 255);
+    // Aim at the interior of the +X face in the diffuse camera view.
+    const int sideX = width * 58 / 100;
+    const int sideY = height / 2;
+    drawFrame(width, height, object, lamp, whiteLight, LightingMode::Right);
+    GLubyte litSide[4] = {};
+    glReadPixels(sideX, sideY, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, litSide);
+    const bool sideLit = litSide[0] > 50 && litSide[0] > litSide[1] && litSide[1] > litSide[2];
+    drawFrame(width, height, object, lamp, whiteLight, LightingMode::Left);
+    const bool sideDark = checkPixel("Right face with light on left", sideX, sideY, 0, 0, 0);
+    std::printf("Right-face sample with light on right: RGB (%u, %u, %u).\n",
+                unsigned(litSide[0]), unsigned(litSide[1]), unsigned(litSide[2]));
+    // Both cameras aim at (0, 0, 0.5). The diffuse cosine there is 2 / length((0.8, 0, 2)).
+    bool cameraChecks = true;
+    for (const auto mode : {LightingMode::Camera1, LightingMode::Camera2}) {
+        drawFrame(width, height, object, lamp, whiteLight, mode);
+        cameraChecks &= checkPixel("Diffuse face center", width / 2, height / 2, 237, 118, 73);
+        drawFrame(width, height, object, lamp, whiteLight, mode, true);
+        const bool aligned = mode == LightingMode::Camera1;
+        cameraChecks &= checkPixel("Glossy face center", width / 2, height / 2,
+                                   aligned ? 255 : 237, aligned ? 255 : 118, aligned ? 239 : 73);
+    }
     const GLenum error = glGetError();
     if (error != GL_NO_ERROR) {
         std::fprintf(stderr, "Colors scene check failed (GL error 0x%04x).\n", error);
     }
-    if (!coral || !white || !background || !green || !whiteUnderGreen || error != GL_NO_ERROR) {
+    if (!coral || !white || !background || !green || !whiteUnderGreen || !sideLit || !sideDark || !cameraChecks || error != GL_NO_ERROR) {
         return EXIT_FAILURE;
     }
 
-    std::puts("Colors scene pixel checks passed for both white and green light.");
+    std::puts("Color, diffuse and two-camera specular pixel checks passed.");
     return EXIT_SUCCESS;
 }
 
@@ -199,15 +284,31 @@ int runColors(GLFWwindow* window, bool checkOnly)
         glEnableVertexAttribArray(0);
     }
 
+    GLfloat normals[vertexCount][3];
+    for (int i = 0; i < vertexCount; ++i) {
+        std::memcpy(normals[i], faceNormals[i / 6], sizeof(normals[i]));
+    }
+    GLuint normalBuffer = 0;
+    glGenBuffers(1, &normalBuffer);
+    glBindVertexArray(vaos[0]);
+    glBindBuffer(GL_ARRAY_BUFFER, normalBuffer);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(normals), normals, GL_STATIC_DRAW);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glEnableVertexAttribArray(1);
+
     const glm::mat4 identity(1.0f);
     const Cube object{objectProgram, vaos[0], identity};
-    const Cube lamp{lampProgram, vaos[1], glm::scale(glm::translate(identity, lightPosition), glm::vec3(0.2f))};
+    const Cube lamp{lampProgram, vaos[1], identity};
     glEnable(GL_DEPTH_TEST);
 
     int status = EXIT_SUCCESS;
     if (checkOnly) {
         status = checkColors(window, object, lamp);
     } else {
+        LightingMode mode = LightingMode::ColorOnly;
+        glfwSetWindowUserPointer(window, &mode);
+        glfwSetKeyCallback(window, selectLight);
+        glfwSetWindowTitle(window, "Lighting | 1/2: cameras, hold S: specular | Left/Right: move light | 0: colors | G: green");
         glfwSwapInterval(1);
         while (!glfwWindowShouldClose(window)) {
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
@@ -218,7 +319,9 @@ int runColors(GLFWwindow* window, bool checkOnly)
             int height = 0;
             glfwGetFramebufferSize(window, &width, &height);
             if (width > 0 && height > 0) {
-                drawFrame(width, height, object, lamp, whiteLight);
+                const bool green = glfwGetKey(window, GLFW_KEY_G) == GLFW_PRESS;
+                const bool addHighlight = glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS;
+                drawFrame(width, height, object, lamp, green ? greenLight : whiteLight, mode, addHighlight);
                 glfwSwapBuffers(window);
             }
             glfwPollEvents();
@@ -227,6 +330,7 @@ int runColors(GLFWwindow* window, bool checkOnly)
 
     glDeleteVertexArrays(2, vaos);
     glDeleteBuffers(1, &vbo);
+    glDeleteBuffers(1, &normalBuffer);
     glDeleteProgram(objectProgram);
     glDeleteProgram(lampProgram);
     return status;

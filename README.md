@@ -8,6 +8,8 @@
 
 安装 Git、CMake 3.24 或更新版本，以及当前系统的 C++ 工具链。
 
+换电脑继续当前的动画实验时，打开[学习笔记的续做入口](docs/learning/cocos-rendering.md#继续学习)，里面有启动命令、观察点和下一个动作混合示例。
+
 | 系统 | 工具链 | 实验构建架构 |
 | --- | --- | --- |
 | macOS | Xcode，构建 `cpp-tests` 需要完整 Xcode | Cocos 为 x86_64，Apple Silicon 需要 Rosetta 2。LearnOpenGL 使用本机原生架构 |
@@ -29,6 +31,9 @@ cmake -P scripts/rendering-lab.cmake -- depth
 | `cmake -P scripts/rendering-lab.cmake -- batching-measure` | 1,024 个 Sprite，程序自动在分组和交替顺序间切换，打印采样结果后退出 |
 | `cmake -P scripts/rendering-lab.cmake -- blending` | 两个半透明 Sprite，初始使用非预乘 Alpha，深度关闭。空格换序，P 切换 Alpha 模式 |
 | `cmake -P scripts/rendering-lab.cmake -- depth` | 两个不透明 Sprite，红近蓝远，深度初始关闭。空格换序，D 同时切换深度测试和深度写入 |
+| `cmake -P scripts/rendering-lab.cmake -- sprite-light` | 空格移动上排灯，F 切换下排固定右灯，B 对比共享或复制相同 state 时的绘制批次 |
+| `cmake -P scripts/rendering-lab.cmake -- transparent-light` | 按 1 至 4 比较半透明精灵按原顺序、按材质分组、用顶点色或绕序选灯时的叠色与批次 |
+| `cmake -P scripts/rendering-lab.cmake -- model-attachment` | 两个兽人播放相同动画，对照角色根节点与右手骨骼挂接的武器，空格暂停 |
 | `cmake -P scripts/rendering-lab.cmake -- cpp-tests` | 打开 Cocos 官方测试集，从场景列表选择测试 |
 | `cmake -P scripts/rendering-lab.cmake -- hello_window` | 打开深蓝绿色窗口，观察清屏 |
 | `cmake -P scripts/rendering-lab.cmake -- hello_triangle` | 在同样的背景上用 VAO、VBO 和 GLSL 绘制橙色三角形 |
@@ -42,7 +47,7 @@ cmake -P scripts/rendering-lab.cmake -- build
 cmake -P scripts/rendering-lab.cmake -- check
 ```
 
-`setup` 和 `build` 都会准备依赖并构建全部程序。`check` 运行三个 LearnOpenGL 示例以及合批、混合和深度实验的自检。原 Windows PowerShell 入口 `scripts/rendering-lab.ps1` 会转发到同一个 CMake 脚本。
+`setup` 和 `build` 都会准备依赖并构建全部程序。`check` 运行三个 LearnOpenGL 示例，以及合批、混合、深度、Sprite 光照、透明精灵选灯和模型挂点共六个 Cocos 实验的自检。原 Windows PowerShell 入口 `scripts/rendering-lab.ps1` 会转发到同一个 CMake 脚本。
 
 ### 在 macOS 上用 Xcode 调试官方测试集
 

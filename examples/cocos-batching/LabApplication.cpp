@@ -81,8 +81,8 @@ void LabApplication::pressKey(EventKeyboard::KeyCode key, const bool& state)
     // On Windows, exercise GLFW and Cocos just as the interactive window does.
     const auto window = _view->getWin32Window();
     const auto scanCode = MapVirtualKeyW(virtualKey, MAPVK_VK_TO_VSC);
-    SendMessageW(window, WM_KEYDOWN, virtualKey, 1 | (scanCode << 16));
-    SendMessageW(window, WM_KEYUP, virtualKey, 1 | (scanCode << 16) | KF_REPEAT | KF_UP);
+    SendMessageW(window, WM_KEYDOWN, virtualKey, MAKELPARAM(1, scanCode));
+    SendMessageW(window, WM_KEYUP, virtualKey, MAKELPARAM(1, scanCode | KF_REPEAT | KF_UP));
 #else
     EventKeyboard release(key, false);
     Director::getInstance()->getEventDispatcher()->dispatchEvent(&release);

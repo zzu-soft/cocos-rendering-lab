@@ -2,19 +2,21 @@
 
 ## 继续学习
 
-**当前进度（2026-12-06）**　已能从 Android 启动和 Lua 创建场景，口述到一个 Sprite 怎样成为屏幕上的像素。深度测试实验已收尾，接下来用两个像素检查对视口映射的理解。[从启动到呈现的阶段复盘](#从启动到呈现的阶段复盘)
+**当前进度（2026-12-06）**　3D 骨骼动画原理已复盘到动作混合。学习者已能区分“骨骼听哪段动作”和“顶点跟哪根骨骼”，并用淡入淡出、制作时按区域刷权重解释了两种权重的来源。[从模型加载到骨骼挂点](#12-模型加载与骨骼挂点) · [跑步时挥斧](#跑步时挥斧肩骨这一帧听谁的)
 
 **已完成**　[合批耗时判断](#合批耗时判断)、[半透明 Sprite 的绘制顺序](#02-半透明-sprite-的绘制顺序)、[预乘 Alpha 与混合因子的配对](#预乘-alpha-对照)、[深度测试与绘制顺序](#03-深度测试与绘制顺序)。
 
-**下一步**　[04 三角形的窗口坐标与像素覆盖](#04-三角形的窗口坐标与像素覆盖)。先把三个顶点放到视口里，预测两个采样点的颜色，再打开窗口对照。
-
-macOS 和 Windows 都在仓库根目录运行这条命令打开三角形实验。[工具链安装](../../README.md#快速开始)
+**换电脑续做（2026-12-07）**　新电脑先安装 Git、CMake 和对应的 C++ 工具链，然后执行下面三行。已经检出的仓库可先运行 `git pull --ff-only`，再执行最后一行。首次运行会下载固定版本的引擎和依赖并构建实验。[Windows 与 macOS 工具链](../../README.md#快速开始)
 
 ```console
-cmake -P scripts/rendering-lab.cmake -- hello_triangle
+git clone https://github.com/zzu-soft/cocos-rendering-lab.git
+cd cocos-rendering-lab
+cmake -P scripts/rendering-lab.cmake -- model-attachment
 ```
 
-复习两个重叠方块实验时，把命令末尾的 `hello_triangle` 换成下表对应的入口。空格交换节点的 `localZOrder`，也就是本例的提交顺序。方块的颜色和空间坐标 `positionZ` 固定。
+窗口里按空格暂停，比较同一动画姿势下两侧斧柄和右手的位置。接下来要实际观察动作混合，可将命令末尾换成 `cpp-tests`，进入 **Node: Sprite3D → Animate3DTest**（场景标题 **Testing Animate3D**），点游动的海龟，观察游泳与受击的交接。这个例子演示全身动作过渡；上半身挥斧遮罩目前只做了设计推演。[官方对照源码](../../engine/cocos2d-x/tests/cpp-tests/Classes/Sprite3DTest/Sprite3DTest.cpp)
+
+复习两个重叠方块实验时，把命令末尾的 `model-attachment` 换成下表对应的入口。空格交换节点的 `localZOrder`，也就是本例的提交顺序。方块的颜色和空间坐标 `positionZ` 固定。
 
 | 入口 | Sprite 不透明度 | 空间 Z | 初始状态与开关 |
 | --- | --- | --- | --- |
@@ -218,11 +220,138 @@ Cocos2d-x 3.17.2 按既定绘制顺序处理这段三角形命令。相邻命令
 
 ## 04 三角形的窗口坐标与像素覆盖
 
-**待预测**　按 800 × 600 像素的视口推演，窗口坐标原点在左下。顶点着色器输出的 `w = 1`，三个顶点的归一化设备坐标（NDC）分别是 A(−0.5, −0.5)、B(+0.5, −0.5)、C(0, +0.5)。横纵坐标的 −1 和 +1 对应视口的两条边。
+按 800 × 600 像素的视口推演，窗口坐标原点在左下。顶点着色器输出的 `w = 1`，三个顶点的归一化设备坐标（NDC）分别是 A(−0.5, −0.5)、B(+0.5, −0.5)、C(0, +0.5)。横纵坐标的 −1 和 +1 对应视口的两条边。
 
-先定位三个顶点，判断 (400, 300) 和 (100, 75) 各自落在橙色三角形还是青灰色背景上，再运行页首命令对照。完成标准是能用顶点的窗口位置解释两处取样结果。示例按实际帧缓冲的宽高取中心和左下八分之一处，适用于不同显示缩放。
+**学习者判断（2026-12-06）**　(400, 300) 在橙色三角形内，(100, 75) 在青灰色背景上。采用反算 NDC 的方法，用第二个点的 x 小于三角形最左端排除覆盖，两处颜色判断均正确。
 
-**准备情况（2026-12-06）**　助手已增量构建 Windows x64 Release，并运行 `hello_triangle.exe --check`，两处像素自检通过。学习者的预测与观察留待本节记录。[顶点、着色器与像素检查](../../examples/learnopengl/hello_triangle.cpp)
+**换算复核**　窗口位置先除以视口尺寸得到 0 到 1 的比例，再乘 2 减 1。按几何位置计算，(400, 300) 对应 (0, 0)，位于三角形的对称轴上，介于底边和顶点之间。(100, 75) 对应 (−0.75, −0.75)，其 x 小于 A 的 −0.5。原先给中心算出的 (−0.5, −0.5) 恰好是 A 的 NDC。
+
+**学习者反算**　A 的窗口坐标是 (200, 150)，与视口映射相符。NDC 的 −0.5 对应从左边或下边起四分之一的位置。示例按实际帧缓冲的宽高取中心和左下八分之一处，适用于不同显示缩放。
+
+**斜边覆盖复核**　学习者正确算出 AC 中点 (300, 300)，也正确比较出 250 < 300，但把左斜边朝向内部的一侧判反了。沿 y = 300 从左往右走，在 x = 300 处进入三角形，在 x = 500 处离开。因此 (250, 300) 位于青灰色背景上。
+
+**收尾**　学习者已理解二维叉积的分量公式，希望后续以实际渲染问题为主。像素覆盖的手算到此结束。[拖动箭头复习叉积](interactive/cross-product.html)
+
+**准备情况（2026-12-06）**　助手已增量构建 Windows x64 Release，并运行 `hello_triangle.exe --check`，两处像素自检通过。[顶点、着色器与像素检查](../../examples/learnopengl/hello_triangle.cpp)
+
+## 05 镜像与背面剔除
+
+**问题**　同一个模型开启背面剔除后，为什么沿 X 轴做镜像会让原先看得到的面消失？示例以逆时针为正面，M 把 X 缩放在 +1 和 −1 之间切换，C 切换背面剔除。窗口标题显示两个开关的当前状态。[三角形实验源码](../../examples/learnopengl/hello_triangle.cpp)
+
+**对照**　从两个开关都关闭开始。先按 C 开启背面剔除，再按 M 做水平镜像，最后保持镜像再按 C 关闭剔除。学习者已确认理解镜像、绕序与剔除，最后澄清的是管线位置：按窗口坐标判断整个三角形的朝向，在为它生成片段前完成剔除。
+
+**验证（2026-12-06）**　助手在 Windows x64 Release 运行 `hello_triangle.exe --check`。镜像与背面剔除同时开启时，中心像素为背景色；其余三种组合的中心为橙色。四种组合的背景取样均通过。
+
+## 06 灯光颜色与着色器输入
+
+**学习者解释**　小方块一直是白色，因为它的片段着色器固定输出白色。要让它显示当前光色，可以让它的片段着色器直接输出收到的颜色。
+
+**数据来源**　按住 G 时 CPU 选择绿色，松开时选择白色；CPU 在绘制大方块前把 `lightColor` 写入 `object.program`。随后才切换到 `lamp.program` 绘制小方块。若要同步灯的外观，需给灯的程序声明并设置自己的 `lightColor` uniform，再由片段着色器输出它。[着色器与绘制调用](../../examples/learnopengl/lighting_colors.cpp)
+
+**自测**　如果只跳过 `drawCube(lamp, view, projection)`，按住 G 时大方块会是什么颜色？
+
+**助手验证（2026-12-06）**　Windows x64 Release 的 `lighting_colors.exe --check` 通过。物体中心在白光和绿光下分别通过 RGB (255, 128, 79) 和 (0, 128, 0) 的取样检查，小方块两次都通过白色检查。各通道容差为 2。
+
+## 07 移动点光源与漫反射
+
+**操作**　在页首的 `lighting_colors` 窗口中按 → 进入漫反射视角，再按 ← 把灯从右前方移到左前方。两次使用同一相机，只改变光源的 X 坐标。小白块跟随光源的位置。按 0 回到上一节的纯颜色实验。
+
+**学习者的问题**　屏幕像素怎样获得模型表面的法线，进入 NDC 后还能在哪里算光照？本例给立方体每个面的六个顶点条目写入同一条朝外法线。顶点着色器分别输出裁剪位置、世界位置和世界法线；片段着色器使用插值后的后两项来计算直接漫反射。左右切灯时右侧面的法线始终朝 +X。[顶点属性与着色器](../../examples/learnopengl/lighting_colors.cpp)
+
+**助手验证（2026-12-06）**　Windows x64 Release 像素自检通过。同一右侧面取样在右灯时读到 RGB (110, 55, 34)，左灯时通过黑色检查（各通道容差 2）。原有白光和绿光检查也通过。本例只算直接漫反射，关闭环境光、高光及距离衰减。
+
+**学习者判断**　大方块静止，右侧面法线 N 不变；光源移动改变的是片段指向灯的 L。对右侧面 N = (1, 0, 0)，点乘就是 L 的 X 分量。
+
+**视角疑问**　右灯看起来像在后方。按 → 时灯在 (1.5, 1.2, 1.5)，相机在 (2.6, 1.7, 4.2)，方块中心在原点。沿相机视线量深度，灯中心约为 2.89，方块中心约为 5.22。灯在方块朝向相机的一侧；小白块本身尺寸更小，屏幕上的大小不能单独用来推断远近。
+
+## 08 移动相机与镜面高光
+
+**待观察**　在 `lighting_colors` 窗口用数字 1、2 切换相机。两个相机都瞄准方块正面中心 (0, 0, 0.5)，观察屏幕中心就能比较同一处表面。先切换一次，再按住 S 打开 Phong 镜面高光，保持 S 按下时重复切换。光源位置、材质和方块固定。
+
+**待解释**　同一个表面点的 N 和 L 都保持不变，为什么打开高光后换相机仍能改变该点的亮度？[片段着色器](../../examples/learnopengl/lighting_colors.cpp)
+
+**助手验证（2026-12-06）**　Windows x64 Release 四种组合的中心像素检查通过。纯漫反射两机位的期望 RGB 均为 (237, 118, 73)，叠加高光后机位 1 的期望 RGB 为 (255, 255, 239)，机位 2 仍为 (237, 118, 73)；各通道容差为 2。
+
+### 迁移到 Cocos2d-x 3.17.2 的普通 Sprite
+
+学习者关心同一盏灯如何只影响选定的精灵。可以给这些普通 Sprite 设置同一个 `GLProgramState`，用 `setUniformVec3` 更新世界空间光源位置。`Sprite::draw` 把节点当前的 state 放进原有 `TrianglesCommand`，执行批次时才应用 uniform。不同光照组若需要同时使用不同的值，可共用 program、各自持有 state。材质 ID 包含 state 指针、纹理与混合因子，共享 state 的兼容相邻命令仍有机会合批。[Sprite 提交](../../engine/cocos2d-x/cocos/2d/CCSprite.cpp) · [材质与 state](../../engine/cocos2d-x/cocos/renderer/CCTrianglesCommand.cpp)
+
+沿用普通 2D 三角形批次时，Renderer 在 CPU 端把位置转到世界空间，自定义顶点着色器可以把 `a_position.xyz` 传给片段着色器，并沿用默认的 `CC_PMatrix * a_position` 计算裁剪位置。标准顶点包含位置、颜色和 UV；未绕 X/Y 轴倾斜的 XY 平面精灵可采用固定世界法线 +Z。[批次顶点变换](../../engine/cocos2d-x/cocos/renderer/CCRenderer.cpp) · [Sprite 默认顶点着色器](../../engine/cocos2d-x/cocos/renderer/ccShader_PositionTextureColor_noMVP.vert)
+
+## 09 让一组 Sprite 受光
+
+上下两排各有三个相同的普通 Sprite，共用纹理和顶点颜色。上排共享一份自定义 GLProgramState，下排保留默认着色器。空格松开时灯在上排左、右两个精灵的正上方之间切换，Z 始终为 90。每次只更新一次世界空间的 `u_lightPos`。[实验代码](../../examples/cocos-batching/SpriteLightLab.cpp)
+
+**学习者判断**　灯在左边时，上排左侧片段指向灯的方向与法线夹角小，所以更亮；灯移到右边，两端明暗互换。共享的是灯的世界位置，各片段计算 L 时减去的是各自的位置。上排中央点到两个对称灯位的 L 横向分量相反，沿法线的分量相同，因此切灯前后其亮度相同。下排保持默认着色器，不使用这个光源 uniform。
+
+**分组光照**　学习者判断两排可以共用着色器程序，独立保存灯位。具体是用同一个 `program` 调用两次 `GLProgramState::create(program)`。每份 state 给同名 `u_lightPos` 保存自己的值，渲染对应批次时应用。F 在默认下排和固定右灯之间切换，空格只更新上排 state。
+
+**验证（2026-12-06）**　助手在 Windows Release 下通过窗口按键路径切换光源，两种灯位下六个方块的中心颜色均通过检查。上排按平面法线和各自的世界位置计算，下排按原始颜色核对，RGB 各通道容差为 3。
+
+扩展自检也已通过：在上排灯的左右两种位置分别检查下排默认颜色和固定右灯的渐变，并检查 F 切回默认后的六个中心像素。
+
+**复习两个类的定位**　`GLProgram` 包装链接好的 OpenGL 程序。GLSL 声明 `uniform vec3 u_lightPos`，两份 state 都可以给这个输入提供值。`GLProgramState` 持有 program 并保存准备应用的参数；调用 `setUniformVec3` 修改该 state，批次绘制前的 `apply` 才使用程序并应用参数。灯移动时只更新对应的 state。`create(program)` 每次创建独立状态，`getOrCreateWithGLProgram(program)` 对同一 program 返回缓存的共享状态。[状态创建与应用](../../engine/cocos2d-x/cocos/renderer/CCGLProgramState.cpp) · [共享缓存](../../engine/cocos2d-x/cocos/renderer/CCGLProgramStateCache.cpp)
+
+## 10 相同参数的 state 与合批
+
+在 `sprite-light` 窗口按 B，从普通光照依次进入共享、交替、分组三种对照，再回到普通光照。对照期间固定灯位。交替模式为下排复制一份 state；进入分组模式时保留这两份 state，只调整下排的 localZOrder，让上排先提交。
+
+**助手实测**　Windows Release 的共享模式为 1 批，交替模式为 6 批，分组模式为 2 批。三帧完整 RGBA 读回逐字节相同。引擎的材质标识包含 state 指针，相邻命令的标识相同才有机会合批。[材质标识](../../engine/cocos2d-x/cocos/renderer/CCTrianglesCommand.cpp) · [场景对照](../../examples/cocos-batching/SpriteLightLab.cpp)
+
+**学习者判断**　“两个”，因为材质 ID 相同的命令排到了一起。在这组互不遮挡的精灵里，A A A 形成第一批，B B B 形成第二批。
+
+## 11 半透明精灵的顺序与逐精灵光照
+
+六个 Sprite 共用白色纹理与直通 Alpha 混合，透明度为 144/255。相邻精灵重叠，暖光组 A、冷光组 B 交替提交。按 1 至 4 切换模式，比较中央叠色区域与标题栏的批次。目标是整帧与模式 1 相同，并把六次绘制合成一次。
+
+| 按键 | 提交方式 | 批次 | 中心 RGB（Windows Release 实测） |
+| --- | --- | ---: | --- |
+| 1 | 按原顺序提交，组号存于各组 state | 6 | (149, 87, 76) |
+| 2 | 按材质分组，改变半透明绘制顺序 | 2 | (48, 108, 177) |
+| 3 | 保持原顺序，两盏灯共享一份 state，每个 Sprite 携带组号 | 1 | (149, 87, 76) |
+| 4 | 保持原顺序，冷光组的两个三角形各反转绕序，用 gl_FrontFacing 选灯 | 1 | (149, 87, 76) |
+
+**学习者方案**　把两组分别编码为正、背面。光栅化时 GPU 根据窗口空间绕序判定图元朝向，片段着色器可直接读取它。Windows 下模式 4 与基准整帧逐字节一致。背面剔除须关闭；若模型或父节点的镜像翻转了屏幕绕序，还需补偿才能保持原灯组。
+
+**实现与验证**　模式 3 在每个精灵的四个顶点上写入相同的组号，实验把顶点色 R 通道留作组号，A 通道继续保存透明度。片段着色时用组号选灯。若已有材质用 R 做染色，需要另选能够携带组号的数据位置。Windows 的 `--check-transparent-light` 比较完整 RGBA 缓冲，模式 2 与基准不同，模式 3 与基准逐字节相同。[实验代码](../../examples/cocos-batching/TransparentLightLab.cpp)
+
+## 12 模型加载与骨骼挂点
+
+**从加载到播放**　学习者已读完模型加载，接下来的问题是“现在模型是静态的，怎样让它动起来”。在兽人的文本资源 `orc.c3t` 中，网格顶点含骨骼索引和权重，`Take 001` 动画片段长 3.033 秒，有 32 条骨骼轨道，其中一条叫 `Bip001 R Hand`。运行实验加载二进制资源 `orc.c3b`；`Sprite3D::create` 创建可绘制角色，`Animation3D::create` 取得动画数据，`actor->runAction(RepeatForever::create(Animate3D::create(_animation)))` 推进播放时间。按空格暂停，角色会停在当前姿势并继续显示。[兽人文本资源](../../engine/cocos2d-x/tests/cpp-tests/Resources/Sprite3DTest/orc.c3t) · [播放入口](../../examples/cocos-batching/ModelAttachmentLab.cpp)
+
+**问题**　两个兽人使用同一角色模型、挥斧动画和独立斧头模型。左侧将右手初始变换复制给角色根节点下的武器挂点；右侧让挂点成为右手骨骼挂接节点的子节点。两把斧头起初都对齐，随后一把与手分离。按空格同时暂停或恢复两个角色。观察角色根节点、动画骨骼和独立武器分别从哪里取得变换。
+
+**只同步位置会怎样？**　这是在窗口里的左右对照之外再想一步。假设程序能让握点每帧都对齐，手腕原地转动时，斧刃仍然可能朝错方向。看图中间和右边：黑点都在手上，斧头相对手的角度却只有右边保持一致。
+
+![握点相同，斧头只跟随位置和跟随手腕姿态的区别](../LearnOpenGL-CN/docs/img/08/01/wrist-attachment.png)
+
+**从这里读**　先看斧头导读，再看原文的骨架层次图和关键帧动图，顺着肩、前臂、手腕理解父子变换。武器跟随手腕只需要一个挂点；想理解弯肘时皮肤怎样变形，再读多骨骼权重。[骨骼动画导读与原文](<../LearnOpenGL-CN/docs/08 Guest Articles/2020/01 Skeletal Animation.md>)
+
+**待判断**　如果只拿到角色的世界变换和武器的握持偏移，还缺哪一层随动画变化的数据？握持偏移应在哪个坐标系保存，才能跟随手腕旋转？
+
+**验证**　Windows Release 运行 `--check-model-attachment`。起始两侧的握点与各自右手均在 0.01 个世界单位内。动画中一次采样，左侧距离为 11.13，右侧为 0.00。阈值检查取首次超过 10 的帧，具体距离随采样时机变化。[对照场景](../../examples/cocos-batching/ModelAttachmentLab.cpp) · [官方示例](../../engine/cocos2d-x/tests/cpp-tests/Classes/Sprite3DTest/Sprite3DTest.cpp) · [Cocos 骨骼挂点](../../engine/cocos2d-x/cocos/3d/CCAttachNode.cpp)
+
+### 从骨骼姿势到兽人身上的一个顶点
+
+本地浏览器打开[袖子蒙皮交互图](interactive/sleeve-skinning.html)，将角度从 0° 拖到 90°。肘部顶点的两个候选位置随骨骼分开，权重各半的顶点始终落在两者中点。
+
+学习者已能口述关键帧插值、骨骼树和顶点蒙皮，并提出逐顶点计算也可以移到 CPU。两种实现都可以；差别在于每帧传给 GPU 的是变形后的顶点，还是供多个顶点复用的骨骼矩阵。教程的顶点着色器直接使用当前姿势的矩阵，无需自行推进动画时间。
+
+在 `orc.c3t` 的 `shape1_part1` 中，按 0 起算的顶点 83 受左上臂（索引 1）和左前臂（索引 9）各 0.5 的影响。加载时绑定的顶点位置、索引与权重可以复用。每帧沿骨骼树组合姿势，再把当前骨骼的累计变换乘以逆绑定矩阵，形成蒙皮矩阵表 M。该点当帧的位置是 `0.5 * (M[1] * p) + 0.5 * (M[9] * p)`。父骨骼的运动已经包含在子骨骼的累计变换里。[兽人资源](../../engine/cocos2d-x/tests/cpp-tests/Resources/Sprite3DTest/orc.c3t) · [蒙皮矩阵表](../../engine/cocos2d-x/cocos/3d/CCMeshSkin.cpp) · [顶点蒙皮](../../engine/cocos2d-x/cocos/renderer/ccShader_3D_PositionTex.vert)
+
+### 跑步时挥斧：肩骨这一帧听谁的？
+
+同一个角色网格可以复用同一套蒙皮绑定来播放跑步或攻击。顶点只存骨骼索引和蒙皮权重。动画片段另存每根骨骼的局部姿势随时间变化的轨道。
+
+一种上半身覆盖方案是让跑步时间持续推进；攻击层只覆盖选中的脊柱、肩和手臂，腿和根节点仍取跑步姿势。攻击影响范围由骨骼遮罩指定，淡入淡出控制交接速度，优先级用于裁决同一区域的动作冲突。先得到每根骨骼唯一的当帧局部姿势，再沿树累计并蒙皮；袖子顶点原有的上臂、前臂权重保持不变。
+
+**源码范围**　Cocos2d-x 3.17.2 的 `Animate3D::setWeight` 设置整段动作的混合权重，`Bone3D` 合并各动作提交给同一根骨骼的姿势。上半身遮罩是本节的需求设计，当前兽人实验只播放一段动画。[动作权重](../../engine/cocos2d-x/cocos/3d/CCAnimate3D.h) · [骨骼姿势合并](../../engine/cocos2d-x/cocos/3d/CCSkeleton3D.cpp)
+
+**学习者复盘（2026-12-06）**　“跑步和攻击”可以各自采样关键帧，再按骨骼混合两份局部姿势。动作交接时，运行时沿淡入淡出曲线求当前混合比例。袖子的权重通常在绑定阶段先生成初值，制作者摆姿势看变形，再用软笔刷成片调整和平滑。导出后，每个顶点携带自己的骨骼索引与权重，切换动作时继续使用。
+
+### 从 Cocos 的 Spine 播放接口理解一帧
+
+学习者在 Cocos 里调用过 Spine 播放接口，还没接触过它的运行时实现。以项目自带的 `spineboy-ess.json` 为例，`front-upper-arm` 骨骼的父级是 `torso`，对应插槽挂着上臂图片。动画 `walk` 给这根骨骼写了旋转关键帧。播放时先推进时间、采样动画到骨架，再沿层级计算变换。绘制普通图片附件时，运行时用插槽对应骨骼的变换计算图片四角的位置，沿用图集 UV 提交三角形。这个例子只需理解一张图片跟一根骨骼；带权重的网格附件另走逐顶点计算路径。[Spine 示例数据](../../engine/cocos2d-x/tests/cpp-tests/Resources/spine/spineboy-ess.json) · [每帧更新](../../engine/cocos2d-x/cocos/editor-support/spine/SkeletonAnimation.cpp) · [附件绘制](../../engine/cocos2d-x/cocos/editor-support/spine/SkeletonRenderer.cpp)
 
 ## 学习范围与其他入口
 
@@ -293,7 +422,7 @@ cmake -P scripts/rendering-lab.cmake -- check
 | [深度测试](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/01 Depth testing.md>) | 3D 物体交换提交顺序时，什么情况下遮挡会变化？如何区分深度测试和深度写入？ | 本阶段已完成，四种组合已预测、验证并复盘 |
 | [模板测试](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/02 Stencil testing.md>) | `ClippingNode` 怎样标记允许绘制的区域？嵌套裁剪会增加哪些操作？ | 初读 |
 | [混合](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/03 Blending.md>) | 两张半透明 Sprite 如何受绘制顺序和预乘 Alpha 影响？ | 能解释 |
-| [面剔除](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/04 Face culling.md>) | 镜像缩放后模型有一面消失，如何检验是否是顶点绕序？ | 初读 |
+| [面剔除](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/04 Face culling.md>) | 镜像缩放后模型有一面消失，如何检验是否是顶点绕序？ | 已理解绕序与剔除时机，四种状态已自检 |
 | [帧缓冲](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/05 Framebuffers.md>) | `RenderTexture` 的绘制何时切换 FBO？降低离屏分辨率会改变什么？ | 初读 |
 | [立方体贴图](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/06 Cubemaps.md>) | 天空盒为什么用方向采样？相机平移和旋转各有什么影响？ | 初读 |
 | [高级数据](<../LearnOpenGL-CN/docs/04 Advanced OpenGL/07 Advanced Data.md>) | 静态与逐帧更新的缓冲，用什么证据能定位上传成本？ | 初读 |
